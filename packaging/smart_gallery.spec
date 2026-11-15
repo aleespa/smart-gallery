@@ -68,6 +68,12 @@ if _installed("insightface"):
         binaries += _b
         hiddenimports += _h
 
+    # Frozen, insightface.data.get_object() reads sys._MEIPASS/objects/*.pkl
+    # (not insightface/data/objects); without meanshape_68.pkl the landmark
+    # model gets None and every scan fails ("'NoneType' ... 'shape'").
+    _objects = Path(importlib.util.find_spec("insightface").origin).parent
+    datas.append((str(_objects / "data" / "objects"), "objects"))
+
     # CUDA/cuDNN DLLs from the nvidia-* wheels, kept at their site-packages
     # layout (nvidia/<lib>/bin/*.dll) so onnxruntime.preload_dlls() finds
     # them relative to the bundled onnxruntime package, as it does unfrozen.

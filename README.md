@@ -13,7 +13,7 @@ catalog, and what it reports, see the
 
 ## Requirements
 
-- Python ≥ 3.13
+- Python ≥ 3.14
 - [ExifTool](https://exiftool.org/) on `PATH` (the metadata engine)
 - Managed with [uv](https://docs.astral.sh/uv/)
 

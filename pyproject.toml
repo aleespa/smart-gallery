@@ -3,11 +3,11 @@ name = "smart_gallery"
 version = "0.1.0"
 description = "DB-centric photo & video gallery: a per-drive SQLite catalog with import, sync, export, and a dashboard."
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 dependencies = [
     "loguru~=0.7.3",
     "tqdm>=4.67",
-    "pandas~=2.2.3",
+    "pandas>=3.0",
     "numpy>=2.0",
     "openpyxl~=3.1.5",
     "xlsxwriter>=3.2.9",
@@ -28,9 +28,9 @@ figures = ["matplotlib>=3.10", "geopandas>=1.1", "geodatasets>=2026.1.0"]
 # excludes it. Blackwell needs the nvidia-cudnn-cu13 wheel + onnxruntime's
 # preload_dlls() (handled in smart_gallery/analysis/faces.py).
 faces = [
-    "insightface>=0.7.3",
-    "onnxruntime-gpu>=1.27",
-    "nvidia-cudnn-cu13>=9.23",
+    "insightface>=2.1",
+    "onnxruntime-gpu>=1.32",
+    "nvidia-cudnn-cu13>=9.28",
     "nvidia-cuda-runtime>=13.3",
     "nvidia-cufft>=12.3",
     "opencv-python-headless>=4.10",

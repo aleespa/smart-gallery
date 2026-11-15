@@ -125,7 +125,7 @@ app from the Start menu.
 
 ### Option B: from the source code
 
-With [Python 3.13+](https://www.python.org/) and
+With [Python 3.14+](https://www.python.org/) and
 [uv](https://docs.astral.sh/uv/) installed, in the project folder:
 
 ```bash

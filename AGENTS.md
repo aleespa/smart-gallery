@@ -29,7 +29,7 @@ Install optional functionality when needed with `uv sync --extra faces` or
 
 ## Coding Style & Naming Conventions
 
-Target Python 3.13 and use four-space indentation. Use `snake_case` for
+Target Python 3.14 and use four-space indentation. Use `snake_case` for
 modules, functions, and variables; `PascalCase` for classes; and descriptive
 lowercase CLI command names with hyphens where appropriate. Format with Black
 and keep Ruff clean. Preserve the project’s type hints, dataclass/model

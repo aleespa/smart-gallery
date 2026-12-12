@@ -87,9 +87,13 @@ LOG_DIR = Path("logs")
 
 def _configure_logging(command: str) -> Optional[Path]:
     """INFO and above on the terminal; for long-running commands, everything
-    (DEBUG) also goes to ``logs/<command>-<timestamp>.log``. Returns that path."""
+    (DEBUG) also goes to ``logs/<command>-<timestamp>.log``. Returns that path.
+
+    Under pythonw (a desktop shortcut to ``gui``) there is no terminal and
+    ``sys.stderr`` is None, so the terminal sink is skipped."""
     logger.remove()
-    logger.add(sys.stderr, level="INFO")
+    if sys.stderr is not None:
+        logger.add(sys.stderr, level="INFO")
     if command not in DETAIL_LOG_COMMANDS:
         return None
     stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")

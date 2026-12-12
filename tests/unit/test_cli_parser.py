@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from smart_gallery import cli
 from smart_gallery.cli import parse_args
 
 
@@ -109,3 +110,10 @@ def test_name_person_name_is_optional():
 
 def test_gui_command_parses():
     assert parse_args(["gui"]).command == "gui"
+
+
+def test_logging_without_a_console(monkeypatch):
+    # pythonw (a desktop shortcut to `-m smart_gallery.cli gui`) has no stderr.
+    monkeypatch.setattr(cli.sys, "stderr", None)
+    assert cli._configure_logging("gui") is None
+    cli.logger.info("no console to write to")

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Smart Gallery app icon: a sunset in the brand's Sunset colours. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A2340"/>
+      <stop offset="1" stop-color="#C93246"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="128" cy="140" r="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0.45" stop-color="#FFA552" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FFA552" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFA552"/>
+      <stop offset="1" stop-color="#FF5F6D"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8E1F3A"/>
+      <stop offset="1" stop-color="#4A1228"/>
+    </linearGradient>
+    <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5A1630"/>
+      <stop offset="1" stop-color="#26101C"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#sky)"/>
+  <circle cx="128" cy="140" r="104" fill="url(#glow)"/>
+  <circle cx="128" cy="140" r="58" fill="url(#sun)"/>
+  <path d="M8 176 L70 128 L112 162 L160 116 L248 180 V194 A54 54 0 0 1 194 248 H62 A54 54 0 0 1 8 194 Z" fill="url(#hill)"/>
+  <path d="M8 206 Q90 170 160 196 T248 190 V194 A54 54 0 0 1 194 248 H62 A54 54 0 0 1 8 194 Z" fill="url(#hill2)"/>
+  <rect x="8.5" y="8.5" width="239" height="239" rx="53.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.10"/>
+</svg>

@@ -44,6 +44,11 @@ hiddenimports += _h
 # (plotly.offline.get_plotlyjs).
 datas += collect_data_files("plotly")
 
+# The window icon, read from smart_gallery/gui/resources at run time
+# (gui/paths.py:APP_ICON); the same .ico is each exe's file icon.
+ICON = ROOT / "smart_gallery" / "gui" / "resources" / "app_icon.ico"
+datas.append((str(ICON), "smart_gallery/gui/resources"))
+
 
 def _installed(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
@@ -117,6 +122,7 @@ gui_exe = EXE(  # noqa: F821
     utf8_mode,
     exclude_binaries=True,
     name="SmartGallery",
+    icon=str(ICON),
     console=False,
 )
 cli_exe = EXE(  # noqa: F821
@@ -125,6 +131,7 @@ cli_exe = EXE(  # noqa: F821
     utf8_mode,
     exclude_binaries=True,
     name="smart-gallery",
+    icon=str(ICON),
     console=True,
 )
 

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- app_icon.svg simplified for 16-24 px: a bigger sun and one ridge. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4A2848"/>
+      <stop offset="1" stop-color="#D23A4E"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB15E"/>
+      <stop offset="1" stop-color="#FF6A6A"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="48" fill="url(#sky)"/>
+  <circle cx="128" cy="128" r="76" fill="url(#sun)"/>
+  <path d="M4 180 L84 118 L132 160 L184 112 L252 168 V204 A48 48 0 0 1 204 252 H52 A48 48 0 0 1 4 204 Z" fill="#3A1024"/>
+</svg>

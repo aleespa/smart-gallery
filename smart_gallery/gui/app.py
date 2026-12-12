@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QCloseEvent, QFont, QPalette
+from PySide6.QtGui import QCloseEvent, QFont, QIcon, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -27,16 +27,20 @@ from PySide6.QtWidgets import (
 )
 
 from smart_gallery.gui import theme
-from smart_gallery.gui.backdrop import BackdropMixin
 from smart_gallery.gui.areas import AREAS, Area
+from smart_gallery.gui.backdrop import BackdropMixin
 from smart_gallery.gui.brand import BrandLabel
 from smart_gallery.gui.context import AppContext
 from smart_gallery.gui.galleries.store import GalleryStore
 from smart_gallery.gui.galleries.view import GalleriesPanel
 from smart_gallery.gui.history.store import HistoryStore
 from smart_gallery.gui.jobs import JobRunner
-from smart_gallery.gui.paths import app_data_dir, exiftool_available
-from smart_gallery.gui.ui.metrics import PAGE_BOTTOM, PAGE_MARGIN, PAGE_TOP
+from smart_gallery.gui.paths import (
+    APP_ICON,
+    app_data_dir,
+    exiftool_available,
+    set_app_user_model_id,
+)
 from smart_gallery.gui.statusbar import JobStatusBar
 from smart_gallery.gui.thumbs.face_crops import FaceCropLoader
 from smart_gallery.gui.thumbs.loader import ThumbnailLoader
@@ -47,6 +51,7 @@ from smart_gallery.gui.titlebar import (
     WindowButtons,
     round_corners,
 )
+from smart_gallery.gui.ui.metrics import PAGE_BOTTOM, PAGE_MARGIN, PAGE_TOP
 
 BAR_MARGIN = 12  # px between the window edge and the top bar's contents
 HEADER_MARGIN = PAGE_MARGIN  # px around the page header
@@ -316,8 +321,10 @@ def run() -> None:
     # QtWebEngine (Dashboard) must be imported before the QApplication exists.
     from PySide6 import QtWebEngineWidgets  # noqa: F401
 
+    set_app_user_model_id()
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("Smart Gallery")
+    app.setWindowIcon(QIcon(str(APP_ICON)))
     theme.apply_theme(app)
     window = MainWindow()
     window.show()

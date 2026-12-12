@@ -21,6 +21,25 @@ def app_data_dir() -> Path:
     return path
 
 
+# The window/taskbar icon (built from the SVGs by packaging/make_icon.py).
+APP_ICON = Path(__file__).resolve().parent / "resources" / "app_icon.ico"
+# Groups the app's windows under its own taskbar button and icon, instead of
+# python.exe's, when it runs from source.
+APP_USER_MODEL_ID = "SmartGallery.Desktop"
+
+
+def set_app_user_model_id() -> None:
+    """Tell Windows this process is Smart Gallery (no-op elsewhere)."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    except AttributeError, OSError:
+        pass
+
+
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 

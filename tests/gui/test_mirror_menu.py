@@ -122,17 +122,18 @@ def _plan(**overrides):
     return plan
 
 
-def test_button_hidden_when_unpaired_and_alone(qtbot, tmp_path):
+def test_unpaired_and_alone_offers_only_disk_sync(qtbot, tmp_path):
     (e,) = _drives(tmp_path, "E")
     _ctx, button = _button(qtbot, e, [e])
-    assert button.isHidden()
+    assert not button.isHidden()
+    assert _texts(button) == ["Sync with disk…"]
 
 
 def test_unpaired_offers_pairing(qtbot, tmp_path, monkeypatch):
     e, d = _drives(tmp_path, "E", "D")
     ctx, button = _button(qtbot, e, [e, d])
     assert not button.isHidden()
-    assert _texts(button) == ["Pair with another gallery…"]
+    assert _texts(button) == ["Sync with disk…", "Pair with another gallery…"]
 
     class Picker:
         def __init__(self, galleries, parent=None):
@@ -156,6 +157,7 @@ def test_working_side_menu_entries(qtbot, tmp_path):
     _pair(e, d)
     _ctx, button = _button(qtbot, e, [e, d])
     assert _texts(button) == [
+        "Sync with disk…",
         "Sync to Drive D…",
         "Free up space…",
         "Bring back…",
@@ -177,7 +179,8 @@ def test_mirror_side_shows_disabled_entry(qtbot, tmp_path):
     e, d = _drives(tmp_path, "E", "D")
     _pair(e, d)
     _ctx, button = _button(qtbot, d, [e, d])
-    (entry,) = _entries(button)
+    disk, entry = _entries(button)
+    assert disk.text() == "Sync with disk…" and disk.isEnabled()
     assert entry.text() == "Open Drive E to sync"
     assert not entry.isEnabled()
 
@@ -187,7 +190,7 @@ def test_menu_refreshes_on_catalog_update(qtbot, tmp_path):
     ctx, button = _button(qtbot, e, [e, d])
     _pair(e, d)
     ctx.catalog_updated.emit()
-    assert _texts(button)[0] == "Sync to Drive D…"
+    assert _texts(button)[1] == "Sync to Drive D…"
 
 
 def test_sync_runs_dry_run_then_apply_with_dialog_flags(qtbot, tmp_path, monkeypatch):
@@ -634,3 +637,64 @@ def test_preview_file_list_is_capped(qtbot):
     shown = dialog.listed("copy_new")
     assert shown[: dialogs.LIST_LIMIT] == names[: dialogs.LIST_LIMIT]
     assert shown[-1] == "… and 5 more"
+
+
+def _disk_dry_run(qtbot, tmp_path, monkeypatch, summary, answer=None):
+    (e,) = _drives(tmp_path, "E")
+    ctx, button = _button(qtbot, e, [e])
+    said = []
+
+    def question(_parent, _title, text, *args):
+        said.append(("question", text))
+        return answer
+
+    def note(kind):
+        return lambda _parent, _title, text, *args: said.append((kind, text))
+
+    monkeypatch.setattr(QMessageBox, "question", question)
+    monkeypatch.setattr(QMessageBox, "information", note("information"))
+    monkeypatch.setattr(QMessageBox, "warning", note("warning"))
+    _action(button, "Sync with disk…").trigger()
+    (spec,) = ctx.jobs.specs
+    assert spec.argvs == (("sync", e.db_path, "--dry-run"),)
+    ctx.jobs.finish(tail=["Details: logs/sync.log", summary] if summary else [])
+    qtbot.waitUntil(lambda: bool(said))
+    return e, ctx, said
+
+
+def test_disk_sync_asks_then_applies(qtbot, tmp_path, monkeypatch):
+    summary = "Sync (dry-run) — +2 ~0 -117 =40100 rotation=0"
+    yes = QMessageBox.StandardButton.Yes
+    e, ctx, said = _disk_dry_run(qtbot, tmp_path, monkeypatch, summary, yes)
+    ((kind, text),) = said
+    assert kind == "question"
+    assert "Add 2 new files." in text
+    assert "Remove 117 files no longer on disk." in text
+    assert "face data" in text
+    assert "Update" not in text and "rotation" not in text
+    qtbot.waitUntil(lambda: len(ctx.jobs.specs) == 2)
+    assert ctx.jobs.specs[1].argvs == (("sync", e.db_path),)
+
+
+def test_disk_sync_declined_does_not_apply(qtbot, tmp_path, monkeypatch):
+    summary = "Sync (dry-run) — +0 ~1 -0 =5 rotation=3"
+    no = QMessageBox.StandardButton.No
+    _e, ctx, said = _disk_dry_run(qtbot, tmp_path, monkeypatch, summary, no)
+    ((_kind, text),) = said
+    assert "Update 1 changed file." in text
+    assert "Read the rotation of 3 files." in text
+    assert "face data" not in text
+    assert len(ctx.jobs.specs) == 1
+
+
+def test_disk_sync_up_to_date_does_not_ask(qtbot, tmp_path, monkeypatch):
+    summary = "Sync (dry-run) — +0 ~0 -0 =5 rotation=0"
+    _e, ctx, said = _disk_dry_run(qtbot, tmp_path, monkeypatch, summary)
+    assert said == [("information", menu_module.DISK_UP_TO_DATE)]
+    assert len(ctx.jobs.specs) == 1
+
+
+def test_disk_sync_unreadable_counts_does_not_apply(qtbot, tmp_path, monkeypatch):
+    _e, ctx, said = _disk_dry_run(qtbot, tmp_path, monkeypatch, "")
+    assert said == [("warning", menu_module.DISK_READ_ERROR)]
+    assert len(ctx.jobs.specs) == 1

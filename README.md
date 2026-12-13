@@ -211,8 +211,10 @@ smart-gallery bring-back E:/ --date-end 2019-12-31
   (`scan-faces`, `label-faces`, `merge-persons`, …) refuse on a mirror; its face
   data is a copy that each sync refreshes.
 
-In the desktop app the Library header has a **Sync options** button with the same
-actions (sync with a preview dialog that lists the files of each kind, free
+In the desktop app the Library header has a **Sync options** button. Its first
+entry, **Sync with disk…**, runs `sync` (a dry run first, then it asks before
+changing the catalog) and is there even without a mirror. The rest are the
+same actions as above (sync with a preview dialog that lists the files of each kind, free
 up, bring back, pair). Each sync or free-up runs exactly what its preview
 showed (`--expect-plan`).
 

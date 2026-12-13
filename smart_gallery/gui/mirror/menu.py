@@ -1,17 +1,20 @@
 """The Sync options button in the Library header.
 
-One menu, built from the open gallery's pairing: sync to each mirror, free up
-space, bring files back, or pair with another gallery. Every write runs as a
-background job (``sync-mirror``, ``free-up``, ``bring-back``, ``pair``); a sync
-and a free-up first run a dry run that writes its plan (``--plan-out``) and
-show it, and the real run passes that file back (``--expect-plan``) so it does
-nothing the preview did not show.
+One menu: sync the catalog with the files on disk (always offered), then,
+from the open gallery's pairing, sync to each mirror, free up space, bring
+files back, or pair with another gallery. Every write runs as a background job
+(``sync``, ``sync-mirror``, ``free-up``, ``bring-back``, ``pair``). A disk sync
+first runs ``sync --dry-run`` and asks about its counts. A mirror sync and a
+free-up first run a dry run that writes its plan (``--plan-out``) and show it,
+and the real run passes that file back (``--expect-plan``) so it does nothing
+the preview did not show.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +31,16 @@ from smart_gallery.storage.tree import format_bytes
 
 PLANS_DIR = "mirror"  # app_data_dir() / PLANS_DIR / f"{timestamp}.json"
 BUTTON_TEXT = "Sync options"
+DISK_ENTRY = "Sync with disk…"
+DISK_CHECK_TITLE = "Check sync with disk"
+DISK_TITLE = "Sync with disk"
+DISK_UP_TO_DATE = "The catalog already matches the files on disk."
+DISK_READ_ERROR = "Could not read what the sync would change."
+DISK_CONFIRM = (
+    "{changes}\n\nFiles on disk are not touched; only the catalog changes."
+    "{faces}\n\nSync the catalog now?"
+)
+DISK_FACES_NOTE = "\nPhotos no longer on disk leave the Library, with their face data."
 SYNC_ENTRY = "Sync to {label}…"
 FREE_UP_ENTRY = "Free up space…"
 BRING_BACK_ENTRY = "Bring back…"
@@ -76,7 +89,10 @@ class MirrorButton(QPushButton):
         # argvs of a job this button started -> what to do when it ends
         self._pending: dict[tuple, tuple] = {}
         self.setText(BUTTON_TEXT)
-        self.setToolTip("Sync with a mirror drive, free up space, bring files back")
+        self.setToolTip(
+            "Sync the catalog with the disk or a mirror drive, free up space, "
+            "bring files back"
+        )
         self.setMenu(QMenu(self))
         ctx.gallery_changed.connect(self.refresh)
         ctx.catalog_updated.connect(self.refresh)
@@ -119,13 +135,17 @@ class MirrorButton(QPushButton):
         if self.ctx.current is None or not self._readable:
             self.setVisible(False)  # no gallery, or its drive is not connected
             return
+        self.setVisible(True)
+        menu.addAction(DISK_ENTRY).triggered.connect(self.sync_disk)
         if pairing is not None and pairing.role == "mirror":
+            if pairing.peers:
+                menu.addSeparator()
             for peer in pairing.peers[:1]:
                 entry = menu.addAction(MIRROR_ENTRY.format(label=self._label(peer)))
                 entry.setEnabled(False)
-            self.setVisible(bool(pairing.peers))
             return
         if pairing is not None and pairing.peers:
+            menu.addSeparator()
             for peer in pairing.peers:
                 entry = menu.addAction(SYNC_ENTRY.format(label=self._label(peer)))
                 entry.triggered.connect(lambda _=False, p=peer: self.sync(p))
@@ -136,13 +156,10 @@ class MirrorButton(QPushButton):
             pair = menu.addAction(PAIR_ENTRY)
             pair.triggered.connect(self.pair)
             pair.setEnabled(bool(self._others()))
-            self.setVisible(True)
             return
         if self._others():
+            menu.addSeparator()
             menu.addAction(PAIR_ENTRY).triggered.connect(self.pair)
-            self.setVisible(True)
-            return
-        self.setVisible(False)
 
     # ── jobs ────────────────────────────────────────────────────────────────
     def _drive(self) -> str:
@@ -182,6 +199,37 @@ class MirrorButton(QPushButton):
     def _mirror_choices(self) -> list[tuple[str, str]]:
         peers = self.pairing.peers if self.pairing else []
         return [(self._label(p), p.db_path) for p in peers]
+
+    # ── sync with disk ──────────────────────────────────────────────────────
+    def sync_disk(self) -> None:
+        drive = self._drive()
+        self._start(
+            DISK_CHECK_TITLE,
+            ("sync", drive, "--dry-run"),
+            then=lambda record: self._confirm_disk(drive, record),
+        )
+
+    def _confirm_disk(self, drive: str, record) -> None:
+        counts = sync_counts([record.summary or "", *(record.output_tail or ())])
+        if counts is None:
+            QMessageBox.warning(self, DISK_TITLE, DISK_READ_ERROR)
+            return
+        changes = disk_changes(counts)
+        if not changes:
+            QMessageBox.information(self, DISK_TITLE, DISK_UP_TO_DATE)
+            return
+        faces = DISK_FACES_NOTE if counts["deleted"] else ""
+        text = DISK_CONFIRM.format(changes="\n".join(changes), faces=faces)
+        answer = QMessageBox.question(
+            self,
+            DISK_TITLE,
+            text,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._start(DISK_TITLE, ("sync", drive))
 
     # ── sync ────────────────────────────────────────────────────────────────
     def sync(self, peer) -> None:
@@ -299,8 +347,37 @@ class MirrorButton(QPushButton):
         self._start(PAIR_TITLE, ("pair", self._drive(), mirror.db_path))
 
 
-def _files(n: int) -> str:
-    return f"{n:,} file" if n == 1 else f"{n:,} files"
+_SYNC_COUNTS = re.compile(
+    r"\+(?P<added>\d+) ~(?P<updated>\d+) -(?P<deleted>\d+) =(?P<unchanged>\d+)"
+    r"(?: rotation=(?P<rotation>\d+))?"
+)
+
+
+def sync_counts(lines) -> dict[str, int] | None:
+    """The counts of the last ``sync`` summary line (``+a ~u -d =n``) in ``lines``."""
+    for line in reversed(list(lines)):
+        match = _SYNC_COUNTS.search(line)
+        if match:
+            return {k: int(v or 0) for k, v in match.groupdict().items()}
+    return None
+
+
+def disk_changes(counts: dict[str, int]) -> list[str]:
+    """One line per kind of change a disk sync would make; empty when none."""
+    lines = []
+    if counts["added"]:
+        lines.append(f"Add {_files(counts['added'], 'new ')}.")
+    if counts["updated"]:
+        lines.append(f"Update {_files(counts['updated'], 'changed ')}.")
+    if counts["deleted"]:
+        lines.append(f"Remove {_files(counts['deleted'])} no longer on disk.")
+    if counts["rotation"]:
+        lines.append(f"Read the rotation of {_files(counts['rotation'])}.")
+    return lines
+
+
+def _files(n: int, kind: str = "") -> str:
+    return f"{n:,} {kind}file" if n == 1 else f"{n:,} {kind}files"
 
 
 def _new_plan_path() -> Path:

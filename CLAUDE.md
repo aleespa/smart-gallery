@@ -254,7 +254,9 @@ imports `smart_gallery.gui.app` lazily, so the core install never loads Qt.
   grey patch over the main window's top-left corner. Tests run offscreen,
   so they see no backdrop unless they patch `backdrop.supported`.
 - **Sync options button.** `gui/mirror/` (`menu.py`, `dialogs.py`) is the
-  Library header's Sync options menu (`MirrorButton`, a QPushButton): sync (preview dialog with per-class file lists), free
+  Library header's Sync options menu (`MirrorButton`, a QPushButton): sync with disk (`sync --dry-run`,
+  then a question built from its `+a ~u -d` line, then `sync`; always shown
+  while the drive is readable), sync to a mirror (preview dialog with per-class file lists), free
   up, bring back, pair. It acts only on its own dry run, reads that dry run's
   `--plan-out` JSON, and passes it to the real run as `--expect-plan`. No new
   area.

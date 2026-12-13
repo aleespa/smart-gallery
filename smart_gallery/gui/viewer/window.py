@@ -51,6 +51,12 @@ from smart_gallery.gui.thumbs.cache import thumb_path
 from smart_gallery.gui import icons
 from smart_gallery.gui.viewer.filmstrip import Filmstrip
 from smart_gallery.gui.viewer.info import InfoSection, build_info, photo_people
+from smart_gallery.gui.viewer.player import (
+    CANT_PLAY,
+    SEEK_STEP_MS,
+    VideoBar,
+    VideoPlayer,
+)
 from smart_gallery.gui.viewer.previews import PREVIEW_EDGE, ZOOM_EDGE, PreviewLoader
 from smart_gallery.gui.viewer.stage import Box, PhotoStage, face_rect
 from smart_gallery.gui.viewer.state import (
@@ -187,6 +193,12 @@ class MediaViewer(BackdropMixin, QWidget):
         self._query = RepoQuery(ctx, self)
         self._query.finished.connect(self._on_info)
         self._query.failed.connect(self._on_info_failed)
+        self.player = VideoPlayer(self)
+        self.player.set_volume(self._state.volume)
+        self.player.set_muted(self._state.muted)
+        self.player.frame_ready.connect(self._on_frame)
+        self.player.playing_changed.connect(self._on_playing)
+        self.player.failed.connect(self._on_play_failed)
 
         self._build()
         if self.backdrop:  # let the backdrop show behind the info panel
@@ -295,10 +307,18 @@ class MediaViewer(BackdropMixin, QWidget):
         self.info_panel.setWidget(self.info_body)
         self.info_panel.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # arrows page photos
 
+        # A video's controls sit under the stage, shown only for a video.
+        self.video_bar = VideoBar(self.player)
+        self.video_bar.hide()
+        stage_column = QVBoxLayout()
+        stage_column.setContentsMargins(0, 0, 0, 0)
+        stage_column.setSpacing(0)
+        stage_column.addWidget(self.stage, 1)
+        stage_column.addWidget(self.video_bar)
         middle = QHBoxLayout()
         middle.setContentsMargins(0, 0, 0, 0)
         middle.setSpacing(0)
-        middle.addWidget(self.stage, 1)
+        middle.addLayout(stage_column, 1)
         middle.addWidget(self.info_panel)
         content = QWidget()
         self.body = QVBoxLayout(content)
@@ -318,6 +338,7 @@ class MediaViewer(BackdropMixin, QWidget):
         self.stage.next.connect(self.show_next)
         self.stage.zoom_changed.connect(self._on_zoom)
         self.stage.strip_toggle.connect(self.toggle_strip)
+        self.stage.clicked.connect(self._on_stage_click)
         self.strip.picked.connect(self.show_index)
         self.zoom_btn.clicked.connect(lambda: self.stage.toggle_zoom())
         self.faces_btn.toggled.connect(lambda _on: self._apply_boxes())
@@ -341,12 +362,40 @@ class MediaViewer(BackdropMixin, QWidget):
             Qt.Key.Key_Z: lambda: self.stage.toggle_zoom(),
             Qt.Key.Key_F: self.toggle_full_screen,
             Qt.Key.Key_Escape: self._escape,
+            Qt.Key.Key_Space: self._video_key(self.player.toggle),
+            Qt.Key.Key_M: self._video_key(
+                lambda: self.video_bar.set_muted(not self.player.is_muted())
+            ),
         }
+
+    def _shift_key_actions(self) -> dict:
+        """Shift + key → action: seeking a video."""
+        return {
+            Qt.Key.Key_Left: self._video_key(
+                lambda: self.player.seek_by(-SEEK_STEP_MS)
+            ),
+            Qt.Key.Key_Right: self._video_key(
+                lambda: self.player.seek_by(SEEK_STEP_MS)
+            ),
+        }
+
+    def _video_key(self, action: Callable[[], None]) -> Callable[[], None]:
+        """``action``, done only while a video is open (else the key does
+        nothing)."""
+
+        def run() -> None:
+            if self.playing_video():
+                action()
+
+        return run
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt API)
         action = None
-        if not event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
+        modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        if not modifiers:
             action = self._key_actions().get(event.key())
+        elif modifiers == Qt.KeyboardModifier.ShiftModifier:
+            action = self._shift_key_actions().get(event.key())
         if action is None:
             super().keyPressEvent(event)
             return
@@ -397,6 +446,8 @@ class MediaViewer(BackdropMixin, QWidget):
         self.stage.set_boxes([])
         self.stage.set_play_glyph(False)
         self._show_sections([])
+        self.player.stop()
+        self.video_bar.hide()
 
         # Decodes queued for photos passed on the way would delay this one.
         self._previews.cancel_pending()
@@ -420,6 +471,7 @@ class MediaViewer(BackdropMixin, QWidget):
             else:
                 self.stage.set_image(thumb, sharp=False)
                 self.stage.set_play_glyph(True)
+            self._play(row)
             return
         if thumb is not None:
             self.stage.set_image(thumb, sharp=False)
@@ -434,6 +486,42 @@ class MediaViewer(BackdropMixin, QWidget):
                 if r is not None and not r.offloaded
             ]
         )
+
+    # ── video ───────────────────────────────────────────────────────────────
+    def _play(self, row: LibraryRow) -> None:
+        path = self.abspath()
+        if not path.is_file():
+            if not self.root.exists():
+                self.stage.set_message(DISCONNECTED)
+            return  # the thumbnail (or "no preview") stays
+        self.player.load(path)
+        self.video_bar.sync()
+        self.video_bar.show()
+
+    def playing_video(self) -> bool:
+        """A video is open in the player (playing or paused)."""
+        return self.player.source() is not None
+
+    def _on_frame(self, image: QImage) -> None:
+        if not self.playing_video() or self.player.source() != self.abspath():
+            return
+        self.stage.set_image(image, sharp=True, keep_view=True)
+        self.stage.set_play_glyph(not self.player.is_playing())
+
+    def _on_playing(self, playing: bool) -> None:
+        if self.playing_video() and self.stage.has_sharp_image():
+            self.stage.set_play_glyph(not playing)
+
+    def _on_play_failed(self, _message: str) -> None:
+        if not self.playing_video():
+            return
+        self.player.stop()
+        self.video_bar.hide()
+        self.stage.set_message(CANT_PLAY)
+
+    def _on_stage_click(self) -> None:
+        if self.playing_video():
+            self.player.toggle()
 
     def _neighbour(self, step: int) -> LibraryRow | None:
         i = self._index + step
@@ -642,8 +730,12 @@ class MediaViewer(BackdropMixin, QWidget):
             geometry.width(),
             geometry.height(),
         )
+        self._state.volume = self.player.volume()
+        self._state.muted = self.player.is_muted()
         save_state(self._state_path, self._state)
         self._previews.cancel_pending()
+        self.player.stop()  # no sound from a hidden viewer
+        self.video_bar.hide()
         # Hide rather than close: Qt destroys a closed window's native
         # window, and for this translucent window parented inside the main
         # window that repainted a grey patch over the main window's corner.

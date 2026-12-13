@@ -326,6 +326,15 @@ imports `smart_gallery.gui.app` lazily, so the core install never loads Qt.
   composes `stage.py` (fit/zoom/boxes), `previews.py`, `filmstrip.py` and the
   Qt-free `info.py`. It never resizes itself; keys go through
   `MediaViewer.keyPressEvent`, so focusable children must not eat arrows.
+  Videos play in it: `player.py:VideoPlayer` (QMediaPlayer, FFmpeg backend
+  bundled with PySide6) sends frames through a fresh `QVideoSink` per file
+  and the stage paints them like a photo, not a native video window (which
+  the backdrop fights); only the newest frame is converted, so 4K drops
+  frames instead of lagging. `VideoBar` (no focusable children) sits under
+  the stage; Space plays/pauses, Shift+Left/Right seek 5 s, M mutes, a
+  click on the picture toggles; playback stops on navigate and on close
+  (hide); volume and mute live in viewer.json; `.gif` loops. Test clips are
+  in `tests/resources/videos/`.
 - **GUI tests** live in `tests/gui` (marker `gui`, headless via
   `QT_QPA_PLATFORM=offscreen`) and are skipped when PySide6 is missing.
 

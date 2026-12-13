@@ -72,6 +72,42 @@ def _play(p: QPainter, s: float) -> None:
     p.drawPath(path)
 
 
+def _pause(p: QPainter, s: float) -> None:
+    p.setBrush(p.pen().color())
+    for x in (0.3, 0.58):
+        p.drawRoundedRect(QRectF(s * x, s * 0.22, s * 0.12, s * 0.56), 1, 1)
+
+
+def _speaker(p: QPainter, s: float) -> None:
+    path = QPainterPath(QPointF(s * 0.15, s * 0.4))
+    path.lineTo(s * 0.3, s * 0.4)
+    path.lineTo(s * 0.5, s * 0.22)
+    path.lineTo(s * 0.5, s * 0.78)
+    path.lineTo(s * 0.3, s * 0.6)
+    path.lineTo(s * 0.15, s * 0.6)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+def _volume(p: QPainter, s: float) -> None:
+    _speaker(p, s)
+    p.drawArc(QRectF(s * 0.42, s * 0.32, s * 0.24, s * 0.36), -55 * 16, 110 * 16)
+    p.drawArc(QRectF(s * 0.4, s * 0.18, s * 0.42, s * 0.64), -55 * 16, 110 * 16)
+
+
+def _mute(p: QPainter, s: float) -> None:
+    _speaker(p, s)
+    p.drawLine(QPointF(s * 0.62, s * 0.38), QPointF(s * 0.86, s * 0.62))
+    p.drawLine(QPointF(s * 0.86, s * 0.38), QPointF(s * 0.62, s * 0.62))
+
+
+def _loop(p: QPainter, s: float) -> None:
+    p.drawRoundedRect(QRectF(s * 0.18, s * 0.3, s * 0.64, s * 0.4), s * 0.16, s * 0.16)
+    # An arrowhead on the top edge, pointing right.
+    p.drawLine(QPointF(s * 0.52, s * 0.2), QPointF(s * 0.62, s * 0.3))
+    p.drawLine(QPointF(s * 0.62, s * 0.3), QPointF(s * 0.52, s * 0.4))
+
+
 def _open(p: QPainter, s: float) -> None:
     p.drawRoundedRect(QRectF(s * 0.15, s * 0.25, s * 0.6, s * 0.6), s * 0.08, s * 0.08)
     p.drawLine(QPointF(s * 0.45, s * 0.55), QPointF(s * 0.85, s * 0.15))
@@ -137,6 +173,10 @@ _PAINTERS = {
     "info": _info,
     "close": _close,
     "play": _play,
+    "pause": _pause,
+    "volume": _volume,
+    "mute": _mute,
+    "loop": _loop,
     "open": _open,
     "sort-up": lambda p, s: _sort(p, s, True),
     "sort-down": lambda p, s: _sort(p, s, False),

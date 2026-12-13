@@ -28,6 +28,7 @@ SPINNER_TICK_MS = 80
 SHADOW_RINGS = 4
 BOX_PEN = 3.0
 STRIP_TAB = "▴ Filmstrip"
+CLICK_SLOP = 4  # px a click may move and still be a click, not a pan
 
 
 def fit_rect(image: QSize, area: QSize, margin: int = MARGIN) -> QRect:
@@ -81,6 +82,7 @@ class PhotoStage(QWidget):
     next = Signal()
     zoom_changed = Signal(bool)
     strip_toggle = Signal()
+    clicked = Signal()  # a left click that did not pan (plays/pauses a video)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -94,6 +96,7 @@ class PhotoStage(QWidget):
         self._message = ""
         self._play = False
         self._drag: QPointF | None = None
+        self._press: QPointF | None = None
         self._wheel_rest = 0
         self._spinner_on = False
         self._spinner_step = 0
@@ -356,7 +359,10 @@ class PhotoStage(QWidget):
             self.toggle_zoom(event.position())
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt API)
-        if event.button() == Qt.MouseButton.LeftButton and self._zoom is not None:
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        self._press = event.position()
+        if self._zoom is not None:
             self._drag = event.position()
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
@@ -373,6 +379,13 @@ class PhotoStage(QWidget):
         if self._drag is not None:
             self._drag = None
             self.setCursor(Qt.CursorShape.OpenHandCursor)
+        press, self._press = self._press, None
+        if (
+            press is not None
+            and event.button() == Qt.MouseButton.LeftButton
+            and (event.position() - press).manhattanLength() <= CLICK_SLOP
+        ):
+            self.clicked.emit()
 
     # ── painting ────────────────────────────────────────────────────────────
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt API)

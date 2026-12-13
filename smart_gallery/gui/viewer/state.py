@@ -1,5 +1,5 @@
-"""What the photo viewer remembers between openings: its window, and whether
-the info panel and the filmstrip are open."""
+"""What the photo viewer remembers between openings: its window, whether
+the info panel and the filmstrip are open, and the video volume and mute."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ class ViewerState:
     geometry: tuple[int, int, int, int] | None = None  # x, y, width, height
     info_open: bool = True
     strip_open: bool = False
+    volume: float = 1.0  # 0-1
+    muted: bool = False
 
 
 def load_state(path: Path) -> ViewerState:
@@ -32,9 +34,12 @@ def load_state(path: Path) -> ViewerState:
         and all(isinstance(v, int) and not isinstance(v, bool) for v in geo)
     ):
         state.geometry = tuple(geo)
-    for name in ("info_open", "strip_open"):
+    for name in ("info_open", "strip_open", "muted"):
         if isinstance(data.get(name), bool):
             setattr(state, name, data[name])
+    volume = data.get("volume")
+    if isinstance(volume, (int, float)) and not isinstance(volume, bool):
+        state.volume = min(1.0, max(0.0, float(volume)))
     return state
 
 

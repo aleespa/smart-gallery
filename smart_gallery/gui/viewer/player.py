@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QImage, QPalette
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
@@ -53,6 +54,30 @@ def clock(ms: int | None) -> str:
     if hours:
         return f"{hours}:{minutes:02d}:{seconds:02d}"
     return f"{minutes}:{seconds:02d}"
+
+
+def frame_image(frame: QVideoFrame) -> QImage:
+    """``frame`` as an opaque image, upright (``toImage`` applies rotation).
+
+    Video has no transparency, but Qt fills the alpha of some HDR frames
+    (10-bit HLG from a Pixel phone, decoded as P010) with a brightness-like
+    value. The image says it is premultiplied, so colour above that alpha
+    is invalid, and painting it wrapped bright skin round to cyan with red
+    edges. The colour bytes are right: only the alpha is replaced.
+    """
+    image = frame.toImage()
+    if image.isNull() or not image.hasAlphaChannel():
+        return image
+    if image.format() not in (
+        QImage.Format.Format_RGBA8888,
+        QImage.Format.Format_RGBA8888_Premultiplied,
+    ):
+        image = image.convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
+    rows = np.frombuffer(image.bits(), np.uint8, image.sizeInBytes())
+    rows = rows.reshape(image.height(), image.bytesPerLine())
+    rows[:, 3 : image.width() * 4 : 4] = 255
+    image.reinterpretAsFormat(QImage.Format.Format_RGBX8888)
+    return image
 
 
 class VideoPlayer(QObject):
@@ -173,7 +198,7 @@ class VideoPlayer(QObject):
         frame, self._pending = self._pending, None
         if frame is None:
             return
-        image = frame.toImage()  # upright: it applies the clip's rotation
+        image = frame_image(frame)
         if not image.isNull():
             self.frame_ready.emit(image)
 

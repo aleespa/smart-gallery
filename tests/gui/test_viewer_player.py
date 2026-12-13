@@ -3,12 +3,19 @@
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtTest import QTest
 
-from smart_gallery.gui.viewer.player import CANT_PLAY, VideoPlayer, clock
+from smart_gallery.gui.viewer.player import (
+    CANT_PLAY,
+    VideoPlayer,
+    clock,
+    frame_image,
+)
 from smart_gallery.gui.viewer.state import ViewerState, load_state, save_state
 from tests.gui.test_viewer_window import _open, _rows
 
@@ -30,6 +37,56 @@ def test_clock():
     assert clock(750_000) == "12:30"
     assert clock(3_723_000) == "1:02:03"
     assert clock(-5) == "0:00"
+
+
+class _GpuFrame:
+    """What ``QVideoFrame.toImage`` gives for a Pixel phone's HDR (HLG) clip
+    in a real window, where Qt converts on the GPU: premultiplied pixels
+    whose alpha is a brightness-like value below their colour. (Offscreen,
+    as tests run, Qt converts on the CPU and the image is opaque.)"""
+
+    COLOUR = (220, 172, 153)  # bright skin in sun
+
+    def toImage(self) -> QImage:
+        image = QImage(8, 4, QImage.Format.Format_RGBA8888_Premultiplied)
+        pixels = _pixels(image)
+        pixels[..., :3] = self.COLOUR
+        pixels[..., 3] = 120
+        return image
+
+
+def _pixels(image: QImage) -> np.ndarray:
+    """A writable RGBA view of a 4-byte-per-pixel image."""
+    rows = np.frombuffer(image.bits(), np.uint8, image.sizeInBytes())
+    rows = rows.reshape(image.height(), image.bytesPerLine())
+    return rows[:, : image.width() * 4].reshape(image.height(), image.width(), 4)
+
+
+def _painted(image: QImage) -> tuple[int, int, int]:
+    """The colour of ``image``'s first pixel once painted on the stage."""
+    canvas = QImage(image.size(), QImage.Format.Format_RGB32)
+    canvas.fill(QColor("#161616"))
+    painter = QPainter(canvas)
+    painter.drawImage(0, 0, image)
+    painter.end()
+    return canvas.pixelColor(0, 0).getRgb()[:3]
+
+
+def test_hdr_frames_are_painted_opaque(qtbot):
+    # Painted as Qt gives it, bright skin wraps round to cyan with red edges.
+    assert _painted(_GpuFrame().toImage()) != _GpuFrame.COLOUR
+    image = frame_image(_GpuFrame())
+    assert not image.hasAlphaChannel()
+    assert _painted(image) == _GpuFrame.COLOUR
+
+
+def test_real_frames_keep_their_colour(qtbot):
+    player = VideoPlayer()
+    frames = _frames(qtbot, player)
+    player.load(CLIP)
+    qtbot.waitUntil(lambda: bool(frames), timeout=WAIT)
+    player.stop()
+    assert not frames[-1].hasAlphaChannel()
 
 
 def _frames(qtbot, player):

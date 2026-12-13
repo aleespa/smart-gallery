@@ -18,6 +18,21 @@ def test_cli_command_dev_mode():
     assert paths.cli_command() == [sys.executable, "-m", "smart_gallery.cli"]
 
 
+def test_cli_command_swaps_pythonw_for_python(tmp_path, monkeypatch):
+    # Opened from a shortcut the app runs under pythonw, which has no console:
+    # a job run with it opens a console window for every ExifTool call.
+    (tmp_path / "pythonw.exe").touch()
+    (tmp_path / "python.exe").touch()
+    monkeypatch.setattr(paths.sys, "executable", str(tmp_path / "pythonw.exe"))
+    assert paths.cli_command()[0] == str(tmp_path / "python.exe")
+
+
+def test_cli_command_keeps_pythonw_without_python(tmp_path, monkeypatch):
+    (tmp_path / "pythonw.exe").touch()
+    monkeypatch.setattr(paths.sys, "executable", str(tmp_path / "pythonw.exe"))
+    assert paths.cli_command()[0] == str(tmp_path / "pythonw.exe")
+
+
 def _qt_free_gui_modules() -> list[str]:
     """The desktop app's model/store modules, which must not need Qt."""
     gui = Path(paths.__file__).parent

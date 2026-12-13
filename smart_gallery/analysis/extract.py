@@ -121,6 +121,13 @@ def _choose_exiftool_plan(file_count: int) -> tuple[int, int]:
     return max(1, workers), max(1, batch_size)
 
 
+# Keeps ExifTool from opening a console window when the CLI itself has none
+# (run from the desktop app under pythonw, or from a windowed exe).
+NO_WINDOW: dict = (
+    {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+)
+
+
 def run_exiftool_batch(file_paths: List[Path], tag_profile: str = "all") -> List[Dict]:
     """Run ExifTool over a batch of files; return the parsed JSON records."""
     if not file_paths:
@@ -158,6 +165,7 @@ def run_exiftool_batch(file_paths: List[Path], tag_profile: str = "all") -> List
             encoding="utf-8",
             cwd=exiftool_cwd or None,
             env=env,
+            **NO_WINDOW,
         )
         if process.stderr:
             logger.debug(f"ExifTool stderr: {process.stderr.strip()}")
@@ -325,5 +333,6 @@ def run_exiftool_argfile(args: list[str]) -> str:
         result = subprocess.run(
             [_get_exiftool_path(), "-charset", "filename=utf8", "-@", str(argfile)],
             capture_output=True,
+            **NO_WINDOW,
         )
     return result.stderr.decode(errors="replace")

@@ -48,7 +48,22 @@ def cli_command() -> list[str]:
     """argv prefix that runs the Smart Gallery CLI as a subprocess."""
     if is_frozen():
         return [str(Path(sys.executable).with_name("smart-gallery.exe"))]
-    return [sys.executable, "-m", "smart_gallery.cli"]
+    return [_console_python(), "-m", "smart_gallery.cli"]
+
+
+def _console_python() -> str:
+    """``sys.executable``, but python.exe in place of pythonw.exe.
+
+    Opened from a shortcut the app runs under pythonw, which has no console.
+    A job run with it would open a console window for every ExifTool call;
+    under python.exe the job gets one hidden console its children share.
+    """
+    exe = Path(sys.executable)
+    if exe.stem.lower() == "pythonw":
+        console = exe.with_name("python" + exe.suffix)
+        if console.is_file():
+            return str(console)
+    return sys.executable
 
 
 def exiftool_available() -> bool:

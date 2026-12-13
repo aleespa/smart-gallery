@@ -32,6 +32,7 @@ from typing import Optional, Sequence
 from loguru import logger
 
 from smart_gallery.analysis.extract import (
+    NO_WINDOW,
     _get_exiftool_path,
     analyze_paths,
     run_exiftool_argfile,
@@ -119,6 +120,7 @@ def _read_tags(paths: list[Path]) -> dict[Path, dict]:
         result = subprocess.run(
             [_get_exiftool_path(), "-charset", "filename=utf8", "-@", str(argfile)],
             capture_output=True,
+            **NO_WINDOW,
         )
     try:
         records = json.loads(result.stdout.decode("utf-8", errors="replace") or "[]")
@@ -132,7 +134,7 @@ def _int_tag(tags: dict, name: str) -> Optional[int]:
     value = tags.get(name)
     try:
         return None if value is None else int(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
